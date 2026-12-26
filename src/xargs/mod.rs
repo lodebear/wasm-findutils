@@ -543,14 +543,16 @@ impl CommandBuilder<'_> {
                 Err(e) => Err(CommandExecutionError::CannotRun(e)),
             },
             ExecAction::Echo => {
-                println!(
-                    "{}",
-                    self.extra_args
-                        .iter()
-                        .map(|arg| arg.to_string_lossy())
-                        .collect::<Vec<_>>()
-                        .join(" ")
-                );
+                let line = self
+                    .extra_args
+                    .iter()
+                    .map(|arg| arg.to_string_lossy())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                #[cfg(target_os = "wasi")]
+                crate::wasi::print_line(&line).map_err(CommandExecutionError::CannotRun)?;
+                #[cfg(not(target_os = "wasi"))]
+                println!("{line}");
                 Ok(CommandResult::Success)
             }
         }

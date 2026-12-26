@@ -211,6 +211,8 @@ pub(crate) struct StdoutErrors {
 
 impl StdoutErrors {
     pub(crate) fn handle(&self, error: &std::io::Error, matcher_io: &mut MatcherIO) {
+        #[cfg(target_os = "wasi")]
+        crate::wasi::exit_if_output_closed(error);
         if error.kind() == std::io::ErrorKind::BrokenPipe {
             matcher_io.quit();
             return;

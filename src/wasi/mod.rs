@@ -7,11 +7,16 @@
 
 mod process;
 
+use std::io::{self, Write};
+
 use uucore::fs::mode::{S_IFDIR, S_IFLNK, S_IFREG};
 
 use crate::find::matchers::FileType;
 
 pub use process::{Command, ExitStatus, Stdio, MAX_COMMAND_LINE};
+
+/// The status of a program that wrote to a pipe without a reader.
+const STATUS_CLOSED_PIPE: i32 = 141;
 
 /// Go to the directory in which the command was started.
 ///
@@ -30,6 +35,24 @@ pub fn enter_working_directory() {
             std::process::exit(1);
         }
     }
+}
+
+/// End quietly after a failed write when nobody reads our output any more, for
+/// example in `find . | head`.
+///
+/// There is no SIGPIPE. The host stops such a program with status 141, but a
+/// write can fail before that. The error is then EIO and not EPIPE. A full disk
+/// and other faults of a file have their own error numbers.
+pub fn exit_if_output_closed(error: &io::Error) {
+    use uucore::libc::{EIO, EPIPE};
+    if matches!(error.raw_os_error(), Some(EIO | EPIPE)) {
+        std::process::exit(STATUS_CLOSED_PIPE);
+    }
+}
+
+/// Print a line. `println!` panics when nobody reads the output any more.
+pub fn print_line(line: &str) -> io::Result<()> {
+    writeln!(io::stdout(), "{line}").inspect_err(exit_if_output_closed)
 }
 
 /// The mode to show for a file. The sandbox has no permission bits.
