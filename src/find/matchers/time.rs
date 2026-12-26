@@ -239,7 +239,16 @@ impl ChangeTime for Metadata {
     }
 }
 
-#[cfg(not(unix))]
+// The Metadata of WASI has no change time either. Without permissions and owners
+// almost every change is a change of the contents.
+#[cfg(target_os = "wasi")]
+impl ChangeTime for Metadata {
+    fn changed(&self) -> std::io::Result<SystemTime> {
+        self.modified()
+    }
+}
+
+#[cfg(not(any(unix, target_os = "wasi")))]
 impl ChangeTime for Metadata {
     fn changed(&self) -> std::io::Result<SystemTime> {
         // Rust's stdlib doesn't (yet) expose ChangeTime on Windows
