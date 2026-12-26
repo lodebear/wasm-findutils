@@ -9,9 +9,12 @@ use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::io::{stderr, Write};
 use std::path::Path;
+#[cfg(not(target_os = "wasi"))]
 use std::process::Command;
 
 use super::{Matcher, MatcherIO, WalkEntry};
+#[cfg(target_os = "wasi")]
+use crate::wasi::{self as argmax, Command}; // wasi::Command replaces both
 
 enum Arg {
     FileArg(Vec<OsString>),

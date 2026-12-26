@@ -4,6 +4,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+#[cfg(not(target_os = "wasi"))]
+use std::process::{Command, Stdio};
 use std::{
     collections::HashMap,
     error::Error,
@@ -11,11 +13,13 @@ use std::{
     fmt::Display,
     fs,
     io::{self, BufRead, BufReader, Read},
-    process::{Command, Stdio},
 };
 
 use clap::{crate_version, error::ErrorKind, Arg, ArgAction};
 use uucore::error::strip_errno;
+
+#[cfg(target_os = "wasi")]
+use crate::wasi::{Command, Stdio};
 
 mod options {
     pub const COMMAND: &str = "COMMAND";
@@ -240,7 +244,12 @@ impl MaxCharsCommandSizeLimiter {
         Self::new(Self::new_system(env).max_chars.min(DEFAULT_MAX_CHARS))
     }
 
-    #[cfg(not(any(unix, windows)))]
+    #[cfg(target_os = "wasi")]
+    fn new_system(_env: &HashMap<OsString, OsString>) -> Self {
+        Self::new(crate::wasi::MAX_COMMAND_LINE)
+    }
+
+    #[cfg(not(any(unix, windows, target_os = "wasi")))]
     fn new_system(_env: &HashMap<OsString, OsString>) -> Self {
         // No portable way to query the system limit; fall back to the POSIX
         // minimum guaranteed value for _POSIX_ARG_MAX.

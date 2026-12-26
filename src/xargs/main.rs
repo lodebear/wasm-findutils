@@ -5,6 +5,9 @@
 // https://opensource.org/licenses/MIT.
 
 fn main() {
+    #[cfg(target_os = "wasi")]
+    findutils::wasi::enter_working_directory();
+
     // `std::env::args` panics on a non-UTF-8 argument, so read the arguments
     // with `args_os` and report the first invalid one instead of aborting.
     let args = match std::env::args_os()

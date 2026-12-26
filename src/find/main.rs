@@ -21,6 +21,9 @@ fn main() {
     // the downstream software of the standard output stream closes the pipe and triggers a panic.
     uucore::panic::mute_sigpipe_panic();
 
+    #[cfg(target_os = "wasi")]
+    findutils::wasi::enter_working_directory();
+
     let args = match collect_utf8_args(std::env::args_os()) {
         Ok(args) => args,
         Err(invalid) => {

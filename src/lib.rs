@@ -7,6 +7,8 @@
 pub mod find;
 pub mod locate;
 pub mod updatedb;
+#[cfg(target_os = "wasi")]
+pub mod wasi;
 pub mod xargs;
 
 use std::ffi::OsStr;
