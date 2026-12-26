@@ -10,6 +10,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 
+use uucore::error::strip_errno;
 use walkdir::DirEntry;
 
 use super::Follow;
@@ -150,9 +151,9 @@ impl Display for WalkError {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), fmt::Error> {
         let ioe = io::Error::from(self);
         if let Some(path) = &self.path {
-            write!(f, "{}: {}", path.display(), ioe)
+            write!(f, "'{}': {}", path.display(), strip_errno(&ioe))
         } else {
-            write!(f, "{}", ioe)
+            write!(f, "{}", strip_errno(&ioe))
         }
     }
 }

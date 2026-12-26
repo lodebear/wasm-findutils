@@ -601,6 +601,20 @@ impl<R: Read> Read for NonFatalPipeReader<R> {
     }
 }
 
+fn unterminated_quote(quote: u8) -> io::Error {
+    let message = if cfg!(target_os = "wasi") {
+        // File names with an apostrophe are common, so say what helps, as GNU
+        // xargs does.
+        let kind = if quote == b'"' { "double" } else { "single" };
+        format!(
+            "unmatched {kind} quote; by default quotes are special to xargs unless you use the -0 option"
+        )
+    } else {
+        format!("Unterminated quote: {quote}")
+    };
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
 struct WhitespaceDelimitedArgumentReader<R: Read> {
     rd: NonFatalPipeReader<R>,
     pending: Vec<u8>,
@@ -659,10 +673,7 @@ where
 
                 if bytes_read == 0 {
                     if let Some(Escape::Quote(q)) = &escape {
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidInput,
-                            format!("Unterminated quote: {q}"),
-                        ));
+                        return Err(unterminated_quote(*q));
                     }
                     // Anything we skipped over was a delimiter, not an
                     // argument, so there is nothing left to emit.
@@ -680,10 +691,7 @@ where
             match (&escape, pending[i]) {
                 (Some(Escape::Quote(quote)), c) if c == *quote => escape = None,
                 (Some(Escape::Quote(q)), b'\n') => {
-                    return Err(io::Error::new(
-                        io::ErrorKind::InvalidInput,
-                        format!("Unterminated quote: {q}"),
-                    ));
+                    return Err(unterminated_quote(*q));
                 }
                 (Some(Escape::Quote(_)), c) => result.push(c),
                 (Some(Escape::Slash), c) => {
@@ -1186,6 +1194,11 @@ fn do_xargs(args: &[&str]) -> Result<CommandResult, XargsError> {
 
                 return Ok(CommandResult::Success);
             }
+            // clap starts its text with "error: ", which would follow our prefix.
+            _ if cfg!(target_os = "wasi") => {
+                let text = e.to_string();
+                return Err(XargsError::from(text.trim_start_matches("error: ")));
+            }
             _ => return Err(XargsError::from(e.to_string())),
         },
     };
@@ -1294,13 +1307,21 @@ fn do_xargs(args: &[&str]) -> Result<CommandResult, XargsError> {
     Ok(result)
 }
 
+/// GNU xargs starts each message with its name, and so does the WASI port. The
+/// tests for the other platforms expect "Error".
+const ERROR_PREFIX: &str = if cfg!(target_os = "wasi") {
+    "xargs"
+} else {
+    "Error"
+};
+
 #[must_use]
 pub fn xargs_main(args: &[&str]) -> i32 {
     match do_xargs(args) {
         Ok(CommandResult::Success) => 0,
         Ok(CommandResult::Failure) => 123,
         Err(e) => {
-            eprintln!("Error: {e}");
+            eprintln!("{ERROR_PREFIX}: {e}");
             if let XargsError::CommandExecution(cx) = e {
                 match cx {
                     CommandExecutionError::UrgentlyFailed => 124,

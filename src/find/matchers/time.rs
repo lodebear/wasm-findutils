@@ -41,7 +41,9 @@ pub struct NewerMatcher {
 
 impl NewerMatcher {
     pub fn new(path_to_file: &str, follow: Follow) -> Result<Self, Box<dyn Error>> {
-        let metadata = follow.root_metadata(path_to_file)?;
+        let metadata = follow
+            .root_metadata(path_to_file)
+            .map_err(|e| format!("'{path_to_file}': {e}"))?;
         Ok(Self {
             given_modification_time: metadata.modified()?,
         })

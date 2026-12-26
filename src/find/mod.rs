@@ -328,7 +328,7 @@ fn process_dir(
         match result {
             Err(err) => {
                 ret = 1;
-                writeln!(&mut stderr(), "Error: {err}").unwrap();
+                writeln!(&mut stderr(), "{}: {err}", program_name()).unwrap();
             }
             Ok(entry) => {
                 let mut matcher_io = matchers::MatcherIO::new(deps);
