@@ -5,3 +5,6 @@ target
 .settings
 test_data/links/link-*
 /public/
+
+# WASI build output (build-findutils-wasi.sh)
+/build-wasip2/
