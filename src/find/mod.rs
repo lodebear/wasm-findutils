@@ -6,9 +6,13 @@
 
 pub mod error;
 pub mod matchers;
+#[cfg(target_os = "wasi")]
+mod walk_wasi;
 
 use error::ParseError;
-use matchers::{Follow, WalkEntry};
+use matchers::Follow;
+#[cfg(not(target_os = "wasi"))]
+use matchers::WalkEntry;
 use std::cell::RefCell;
 use std::error::Error;
 #[cfg(unix)]
@@ -17,6 +21,7 @@ use std::io::{self, stderr, stdout, BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::SystemTime;
+#[cfg(not(target_os = "wasi"))]
 use walkdir::WalkDir;
 
 pub struct Config {
@@ -293,6 +298,7 @@ fn process_dir(
         return 0;
     }
 
+    #[cfg(not(target_os = "wasi"))]
     let mut walkdir = WalkDir::new(dir)
         .contents_first(config.depth_first)
         .max_depth(config.max_depth)
@@ -300,6 +306,7 @@ fn process_dir(
         .same_file_system(config.same_file_system)
         .follow_links(config.follow == Follow::Always)
         .follow_root_links(config.follow != Follow::Never);
+    #[cfg(not(target_os = "wasi"))]
     if config.sorted_output {
         walkdir = walkdir.sort_by(|a, b| a.file_name().cmp(b.file_name()));
     }
@@ -308,12 +315,17 @@ fn process_dir(
 
     // Slightly yucky loop handling here :-(. See docs for
     // WalkDirIterator::skip_current_dir for explanation.
+    #[cfg(not(target_os = "wasi"))]
     let mut it = walkdir.into_iter();
+    #[cfg(target_os = "wasi")]
+    let mut it = walk_wasi::Walk::new(dir, config);
     // As WalkDir seems not providing a function to check its stack,
     // using current_dir is a workaround to check leaving directory.
     let mut current_dir: Option<PathBuf> = None;
     while let Some(result) = it.next() {
-        match WalkEntry::from_walkdir(result, config.follow) {
+        #[cfg(not(target_os = "wasi"))]
+        let result = WalkEntry::from_walkdir(result, config.follow);
+        match result {
             Err(err) => {
                 ret = 1;
                 writeln!(&mut stderr(), "Error: {err}").unwrap();

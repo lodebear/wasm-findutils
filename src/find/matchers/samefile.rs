@@ -16,7 +16,14 @@ pub struct SameFileMatcher {
 /// broken links.
 fn get_file_info(path: &Path, follow: bool) -> Result<FileInformation, WalkError> {
     if follow {
+        #[cfg(not(target_os = "wasi"))]
         let result = FileInformation::from_path(path, true).map_err(WalkError::from);
+        // The host derives the inode number from the path, so resolve links first.
+        #[cfg(target_os = "wasi")]
+        let result = path
+            .canonicalize()
+            .and_then(|path| FileInformation::from_path(path, false))
+            .map_err(WalkError::from);
 
         match result {
             Ok(info) => return Ok(info),

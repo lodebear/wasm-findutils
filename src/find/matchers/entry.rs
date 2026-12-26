@@ -94,6 +94,16 @@ pub struct WalkError {
 }
 
 impl WalkError {
+    /// Report a link that leads back to one of its own parent directories.
+    #[cfg(target_os = "wasi")]
+    pub fn link_loop(path: &Path, depth: usize) -> Self {
+        Self {
+            path: Some(path.to_owned()),
+            depth: Some(depth),
+            raw: Some(uucore::libc::ELOOP),
+        }
+    }
+
     /// Get the path this error occurred on, if known.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
