@@ -68,6 +68,9 @@ impl FromStr for RegexType {
             "grep" => Ok(Self::Grep),
             "posix-basic" => Ok(Self::PosixBasic),
             "posix-extended" => Ok(Self::PosixExtended),
+            // These differ from posix-extended only in rare details, such as
+            // the meaning of a newline in the pattern.
+            "egrep" | "posix-egrep" => Ok(Self::PosixExtended),
             // ed and sed are the same as posix-basic
             "ed" | "sed" => Ok(Self::PosixBasic),
             _ => Err(ParseRegexTypeError(s.to_owned())),
