@@ -9,9 +9,14 @@ use std::error::Error;
 use std::ffi::{OsStr, OsString};
 use std::io::{stderr, Write};
 use std::path::Path;
+#[cfg(not(target_os = "wasi"))]
 use std::process::Command;
 
+use uucore::error::strip_errno;
+
 use super::{Matcher, MatcherIO, WalkEntry};
+#[cfg(target_os = "wasi")]
+use crate::wasi::{self as argmax, Command}; // wasi::Command replaces both
 
 enum Arg {
     FileArg(Vec<OsString>),
@@ -160,9 +165,10 @@ impl Matcher for SingleExecMatcher {
             Err(e) => {
                 writeln!(
                     &mut stderr(),
-                    "Failed to run {}: {}",
+                    "{}: '{}': {}",
+                    crate::find::program_name(),
                     resolved_executable.to_string_lossy(),
-                    e
+                    strip_errno(&e)
                 )
                 .unwrap();
                 false
@@ -213,7 +219,14 @@ impl MultiExecMatcher {
                 }
             }
             Err(e) => {
-                writeln!(&mut stderr(), "Failed to run {}: {}", self.executable, e).unwrap();
+                writeln!(
+                    &mut stderr(),
+                    "{}: '{}': {}",
+                    crate::find::program_name(),
+                    self.executable,
+                    strip_errno(&e)
+                )
+                .unwrap();
                 matcher_io.set_exit_code(1);
             }
         }

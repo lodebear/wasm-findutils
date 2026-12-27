@@ -41,7 +41,9 @@ pub struct NewerMatcher {
 
 impl NewerMatcher {
     pub fn new(path_to_file: &str, follow: Follow) -> Result<Self, Box<dyn Error>> {
-        let metadata = follow.root_metadata(path_to_file)?;
+        let metadata = follow
+            .root_metadata(path_to_file)
+            .map_err(|e| format!("'{path_to_file}': {e}"))?;
         Ok(Self {
             given_modification_time: metadata.modified()?,
         })
@@ -239,7 +241,16 @@ impl ChangeTime for Metadata {
     }
 }
 
-#[cfg(not(unix))]
+// The Metadata of WASI has no change time either. Without permissions and owners
+// almost every change is a change of the contents.
+#[cfg(target_os = "wasi")]
+impl ChangeTime for Metadata {
+    fn changed(&self) -> std::io::Result<SystemTime> {
+        self.modified()
+    }
+}
+
+#[cfg(not(any(unix, target_os = "wasi")))]
 impl ChangeTime for Metadata {
     fn changed(&self) -> std::io::Result<SystemTime> {
         // Rust's stdlib doesn't (yet) expose ChangeTime on Windows

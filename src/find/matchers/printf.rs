@@ -627,10 +627,20 @@ fn format_directive<'entry>(
             .unwrap()
             .to_string_lossy(),
 
+        #[cfg(target_os = "wasi")]
+        FormatDirective::Permissions(format) => {
+            let mode = crate::wasi::mode(file_info.file_type());
+            match format {
+                PermissionsFormat::Symbolic => uucore::fs::display_permissions_unix(mode, true),
+                PermissionsFormat::Octal => format!("{:o}", mode & 0o7777),
+            }
+            .into()
+        }
+        #[cfg(not(target_os = "wasi"))]
         FormatDirective::Permissions(PermissionsFormat::Symbolic) => {
             uucore::fs::display_permissions(meta()?, true).into()
         }
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, target_os = "wasi")))]
         FormatDirective::Permissions(PermissionsFormat::Octal) => "777".into(),
         #[cfg(unix)]
         FormatDirective::Permissions(PermissionsFormat::Octal) => {

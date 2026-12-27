@@ -10,6 +10,7 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::FileTypeExt;
 use std::path::{Path, PathBuf};
 
+use uucore::error::strip_errno;
 use walkdir::DirEntry;
 
 use super::Follow;
@@ -94,6 +95,16 @@ pub struct WalkError {
 }
 
 impl WalkError {
+    /// Report a link that leads back to one of its own parent directories.
+    #[cfg(target_os = "wasi")]
+    pub fn link_loop(path: &Path, depth: usize) -> Self {
+        Self {
+            path: Some(path.to_owned()),
+            depth: Some(depth),
+            raw: Some(uucore::libc::ELOOP),
+        }
+    }
+
     /// Get the path this error occurred on, if known.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
@@ -140,9 +151,9 @@ impl Display for WalkError {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result<(), fmt::Error> {
         let ioe = io::Error::from(self);
         if let Some(path) = &self.path {
-            write!(f, "{}: {}", path.display(), ioe)
+            write!(f, "'{}': {}", path.display(), strip_errno(&ioe))
         } else {
-            write!(f, "{}", ioe)
+            write!(f, "{}", strip_errno(&ioe))
         }
     }
 }

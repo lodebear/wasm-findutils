@@ -157,7 +157,10 @@ impl Ls {
             use std::os::windows::fs::MetadataExt;
             format_permissions(metadata.file_attributes())
         };
-        #[cfg(not(windows))]
+        #[cfg(target_os = "wasi")]
+        let permission =
+            uucore::fs::display_permissions_unix(crate::wasi::mode(file_info.file_type()), true);
+        #[cfg(not(any(windows, target_os = "wasi")))]
         let permission = "?---------";
         let hard_links = 0;
         let user = 0;
