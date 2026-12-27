@@ -81,14 +81,14 @@ Child commands:
   unknown command from a script that returns 127.
 - Children of `find -exec` read the standard input of find. Children of xargs
   get an empty input unless xargs reads its arguments with `-a FILE`.
+- Children inherit the environment of find or xargs. The host applies its
+  protected values and each command's locked settings.
 - Children run one after another. `xargs -P N` is accepted.
 - A command line holds 128 KiB of arguments by default, as in GNU find and
   xargs. `xargs -s` accepts up to 2 MiB.
 
 Not available in this build:
 
-- environment variables for a child command: the host interface has no
-  argument for them;
 - permissions and owners: `-perm`, `-user NAME` and `-group NAME` stop with a
   message and status 1; `-uid`, `-gid`, `-nouser` and `-nogroup` match nothing;
 - `-inum` and `-links` (message and status 1), `-fstype` (matches nothing),
@@ -117,6 +117,8 @@ sandbox:
 
 ```sh
 find . -name '*.txt' -exec grep -l needle {} \;
+SAMPLE=found find . -maxdepth 0 -exec printenv SAMPLE \;
+echo SAMPLE | SAMPLE=argument xargs printenv
 find . -name '*.txt' -print0 | xargs -0 wc -c
 printf 'a b\n' | xargs -n1 bash -c 'echo "$1"' _
 printf 'a\n' | xargs false; echo $?          # 123

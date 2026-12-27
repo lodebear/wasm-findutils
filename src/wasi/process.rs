@@ -10,6 +10,7 @@
 //! of the standard API (and of `argmax`) that find and xargs use, so that their
 //! code stays the same on every platform.
 
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, Write};
@@ -59,6 +60,7 @@ impl ExitStatus {
 /// Replaces [`std::process::Command`] and `argmax::Command`.
 pub struct Command {
     argv: Vec<OsString>,
+    env: Option<HashMap<OsString, OsString>>,
     length: usize,
     current_dir: Option<PathBuf>,
     empty_stdin: bool,
@@ -68,6 +70,7 @@ impl Command {
     pub fn new(program: impl AsRef<OsStr>) -> Self {
         let mut command = Self {
             argv: vec![],
+            env: None,
             length: 0,
             current_dir: None,
             empty_stdin: false,
@@ -111,14 +114,15 @@ impl Command {
         Ok(self)
     }
 
-    /// The host interface has no environment argument: each command gets the
-    /// environment of the sandbox.
     pub fn env_clear(&mut self) -> &mut Self {
+        self.env = Some(HashMap::new());
         self
     }
 
-    /// See [`Command::env_clear`].
-    pub fn envs<T>(&mut self, _: T) -> &mut Self {
+    pub fn envs(&mut self, vars: &HashMap<OsString, OsString>) -> &mut Self {
+        self.env
+            .get_or_insert_with(|| std::env::vars_os().collect())
+            .extend(vars.iter().map(|(k, v)| (k.clone(), v.clone())));
         self
     }
 
@@ -154,13 +158,21 @@ impl Command {
             streams.push(closed(0));
         }
 
-        let status = run(&argv, &dir, &streams)?;
+        // find inherits our environment. xargs supplies its own snapshot.
+        let env = match &self.env {
+            Some(vars) => vars
+                .iter()
+                .map(|(name, value)| Ok((to_utf8(name)?, to_utf8(value)?)))
+                .collect::<io::Result<Vec<_>>>()?,
+            None => std::env::vars().collect(),
+        };
+        let status = run(&argv, &dir, &streams, &env)?;
         // A shell also returns this status when its script calls an unknown
         // command. Only the host can tell the two cases apart, so ask it again
         // with an argument that every command accepts without side effects.
         if status == STATUS_NOT_FOUND {
             let probe = [argv[0].clone(), "--version".to_owned()];
-            if run(&probe, &dir, &[closed(0), closed(1), closed(2)])? == STATUS_NOT_FOUND {
+            if run(&probe, &dir, &[closed(0), closed(1), closed(2)], &env)? == STATUS_NOT_FOUND {
                 return Err(io::Error::from_raw_os_error(uucore::libc::ENOENT));
             }
         }
@@ -179,8 +191,13 @@ impl fmt::Debug for Command {
     }
 }
 
-fn run(argv: &[String], dir: &str, streams: &[host::FdBinding]) -> io::Result<i32> {
-    let child = host::spawn_with_context(argv, dir, streams).map_err(io::Error::other)?;
+fn run(
+    argv: &[String],
+    dir: &str,
+    streams: &[host::FdBinding],
+    env: &[(String, String)],
+) -> io::Result<i32> {
+    let child = host::spawn_with_context(argv, dir, streams, env).map_err(io::Error::other)?;
     let status = host::wait_child(child).map_err(io::Error::other);
     host::close_child(child);
     status
